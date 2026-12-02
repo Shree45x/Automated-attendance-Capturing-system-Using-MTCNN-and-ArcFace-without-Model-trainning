@@ -1,0 +1,29 @@
+# virtual environments and caches
+facenv/
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# personal data: face images, biometric embeddings and attendance logs.
+# Keep real people's data out of the repository.
+# (git keeps tracking files that were committed before these rules)
+raw_dataset/
+temp_faces/
+working/
+data/
+.deepface/
+*.pkl
+*.npz
+
+# local-only scripts (test.py holds camera credentials)
+test.py
+
+# tooling / OS
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

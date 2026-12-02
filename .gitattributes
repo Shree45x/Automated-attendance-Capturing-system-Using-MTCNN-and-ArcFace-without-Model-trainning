@@ -1,0 +1,10 @@
+# launchers must keep the line endings their shells expect
+*.sh   text eol=lf
+*.bat  text eol=crlf
+
+# binary assets
+*.jpg  binary
+*.JPG  binary
+*.jpeg binary
+*.png  binary
+*.pkl  binary

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Class Attendance</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background:#0b1020; color:#eef2ff; }
+    body { margin:0; max-width:980px; padding:28px 18px 64px; margin-inline:auto; }
+    h1 { margin:0 0 6px; } p { color:#b8c1dc; }
+    section { margin-top:20px; padding:18px; border:1px solid #273452; border-radius:12px; background:#121a30; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
+    label { display:grid; gap:5px; color:#cbd5e1; font-size:.9rem; }
+    select,input,button { border-radius:8px; border:1px solid #3a4a70; background:#0b1224; color:inherit; padding:9px; }
+    button { cursor:pointer; background:#5b35d5; border-color:#7657ec; font-weight:700; }
+    button.secondary { background:#243553; } button.danger { background:#a22b45; }
+    button:disabled,select:disabled { opacity:.5; cursor:not-allowed; }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    .ok { color:#60e7b4; } .warn { color:#fbbf24; } .bad { color:#ff8797; }
+    pre { white-space:pre-wrap; background:#080d1b; border-radius:8px; padding:12px; overflow:auto; }
+    table { border-collapse:collapse; width:100%; font-size:.88rem; margin-top:12px; }
+    th,td { text-align:left; padding:8px; border-bottom:1px solid #2b3857; }
+    .small { font-size:.86rem; color:#a8b3cf; }
+  </style>
+</head>
+<body>
+  <h1>Class-wise attendance</h1>
+  <p>Select one class, then start the local webcam. Only that division's <code>READY</code> students are loaded.</p>
+
+  <section>
+    <h2>1. Select class</h2>
+    <div class="grid">
+      <label>College <select id="college"><option value="">Choose…</option></select></label>
+      <label>Department <select id="department" disabled><option value="">Choose…</option></select></label>
+      <label>Academic year <select id="year" disabled><option value="">Choose…</option></select></label>
+      <label>Semester <select id="semester" disabled><option value="">Choose…</option></select></label>
+      <label>Division <select id="division" disabled><option value="">Choose…</option></select></label>
+      <label>Webcam index <input id="camera" type="number" min="0" max="9" value="0"></label>
+    </div>
+    <div class="actions">
+      <button id="start">Start attendance</button>
+      <button id="stop" class="danger" disabled>Stop attendance</button>
+      <a id="csv" hidden><button class="secondary">Download CSV</button></a>
+      <a id="xlsx" hidden><button class="secondary">Download Excel</button></a>
+    </div>
+    <p id="message" class="small" role="status">Loading colleges…</p>
+  </section>
+
+  <section>
+    <h2>2. Live results</h2>
+    <p class="small">Liveness is intentionally <strong>not implemented</strong>. A face match is not proof of a live person.</p>
+    <pre id="metrics">No active session.</pre>
+    <table><thead><tr><th>Outcome</th><th>Student</th><th>Similarity</th><th>Margin</th><th>Detail</th></tr></thead>
+    <tbody id="events"><tr><td colspan="5">No recognition events yet.</td></tr></tbody></table>
+  </section>
+
+  <section>
+    <h2>3. Manual correction</h2>
+    <p class="small">Use only after checking the student is a member of this class.</p>
+    <div class="grid">
+      <label>Student ID <input id="studentId" placeholder="STU000001"></label>
+      <label>Status <select id="correctionStatus"><option>PRESENT</option><option>ABSENT</option></select></label>
+      <label>Reason (optional) <input id="note" maxlength="500"></label>
+    </div>
+    <div class="actions"><button id="correct" class="secondary" disabled>Save correction</button></div>
+  </section>
+
+<script>
+const $ = id => document.getElementById(id);
+let sessionId = null, poller = null;
+const selected = () => ({
+  college_id:$('college').value, department_code:$('department').value,
+  academic_year:$('year').value, semester_number:$('semester').value, division_code:$('division').value
+});
+const message = (text, kind='') => { const node=$('message'); node.textContent=text; node.className=`small ${kind}`; };
+const setOptions = (id, values, valueOf, labelOf) => {
+  const node=$(id); node.innerHTML='<option value="">Choose…</option>';
+  values.forEach(item => { const o=document.createElement('option'); o.value=valueOf(item); o.textContent=labelOf(item); node.append(o); });
+  node.disabled=!values.length;
+};
+async function api(url, options) { const r=await fetch(url, options); const data=await r.json().catch(()=>({})); if(!r.ok) throw new Error(data.error||`Request failed (${r.status})`); return data; }
+async function loadColleges() { try { const d=await api('/api/admin/colleges'); setOptions('college',d.colleges,x=>x.college_id,x=>`${x.college_id} — ${x.name}`); message('Choose a class hierarchy.'); } catch(e) { message(e.message,'bad'); } }
+$('college').onchange=async()=>{ setOptions('department',[],x=>x,x=>x); ['year','semester','division'].forEach(id=>setOptions(id,[],x=>x,x=>x)); if(!$('college').value)return; try { const d=await api(`/api/admin/colleges/${encodeURIComponent($('college').value)}/departments`); setOptions('department',d.departments,x=>x.department_code,x=>`${x.department_code} — ${x.name}`); } catch(e){message(e.message,'bad');} };
+$('department').onchange=async()=>{ ['year','semester','division'].forEach(id=>setOptions(id,[],x=>x,x=>x)); if(!$('department').value)return; try { const q=new URLSearchParams({college_id:$('college').value,department_code:$('department').value}); const d=await api(`/api/admin/academic-years?${q}`); setOptions('year',d.academic_years,x=>x,x=>x); } catch(e){message(e.message,'bad');} };
+$('year').onchange=async()=>{ ['semester','division'].forEach(id=>setOptions(id,[],x=>x,x=>x)); if(!$('year').value)return; try { const q=new URLSearchParams({...selected()}); const d=await api(`/api/admin/semesters?${q}`); setOptions('semester',d.semesters,x=>x,x=>`SEM${x}`); } catch(e){message(e.message,'bad');} };
+$('semester').onchange=async()=>{ setOptions('division',[],x=>x,x=>x); if(!$('semester').value)return; try { const q=new URLSearchParams({...selected()}); const d=await api(`/api/admin/divisions?${q}`); setOptions('division',d.divisions,x=>x,x=>x); } catch(e){message(e.message,'bad');} };
+function selectedComplete(){ return Object.values(selected()).every(Boolean); }
+function renderStatus(data) {
+  $('metrics').textContent=JSON.stringify({status:data.status,present_count:data.present_count,liveness_status:data.liveness_status,calibration:data.calibration,latest_frame:data.latest_frame},null,2);
+  const ev=data.recent_events||[]; $('events').innerHTML=ev.length?ev.map(e=>`<tr><td>${e.outcome}</td><td>${e.student_id||'—'} ${e.student_name||''}</td><td>${e.similarity_score?.toFixed?.(4)||'—'}</td><td>${e.margin_score?.toFixed?.(4)||'—'}</td><td>${e.detail||''}</td></tr>`).join(''):'<tr><td colspan="5">No recognition events yet.</td></tr>';
+}
+async function poll(){ if(!sessionId)return; try { const d=await api(`/api/attendance/sessions/${sessionId}`); renderStatus(d); if(d.status!=='RUNNING') { clearInterval(poller); poller=null; $('stop').disabled=true; message(`Session ${d.status.toLowerCase()}.`,d.status==='FAILED'?'bad':'ok'); } } catch(e){message(e.message,'bad');} }
+$('start').onclick=async()=>{ if(!selectedComplete())return message('Select college, department, year, semester and division.','warn'); try { const data=await api('/api/attendance/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...selected(),camera_source:Number($('camera').value)})}); sessionId=data.session_id; $('start').disabled=true; $('stop').disabled=false; $('correct').disabled=false; $('csv').href=`/api/attendance/sessions/${sessionId}/report.csv`; $('xlsx').href=`/api/attendance/sessions/${sessionId}/report.xlsx`; $('csv').hidden=false; $('xlsx').hidden=false; message(`Started ${sessionId.slice(0,8)} with ${data.loaded_students} students and ${data.loaded_embeddings} vectors.`,'ok'); poll(); poller=setInterval(poll,1000); } catch(e){message(e.message,'bad');} };
+$('stop').onclick=async()=>{ try { const d=await api(`/api/attendance/sessions/${sessionId}/stop`,{method:'POST'}); renderStatus(d); clearInterval(poller); poller=null; $('stop').disabled=true; $('start').disabled=false; message('Attendance stopped. Reports are ready.','ok'); } catch(e){message(e.message,'bad');} };
+$('correct').onclick=async()=>{ if(!sessionId)return; try { const d=await api(`/api/attendance/sessions/${sessionId}/corrections`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({student_id:$('studentId').value,status:$('correctionStatus').value,note:$('note').value})}); renderStatus(d); message('Manual correction saved.','ok'); } catch(e){message(e.message,'bad');} };
+loadColleges();
+</script>
+</body>
+</html>

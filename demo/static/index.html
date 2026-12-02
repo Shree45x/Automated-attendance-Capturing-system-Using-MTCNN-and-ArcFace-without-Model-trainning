@@ -1,0 +1,1663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face Recognition Live Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ============ design tokens ============
+     Style: "Modern Dark" (ui-ux-pro-max, AI-tool category). Violet brand, cyan
+     for scanning/live states, semantic green/red/amber always paired with an
+     icon or text. Every text pair below was checked against WCAG AA. */
+  :root{
+    color-scheme:dark;
+    --font:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+
+    --bg:#080a13;
+    --surface:rgba(20,23,38,.8);
+    --surface-2:#1a1e30;
+    --surface-3:#222741;
+    --line:rgba(255,255,255,.08);
+    --line-strong:rgba(255,255,255,.14);
+
+    --txt:#eef0f8;
+    --txt-2:#c3c9da;
+    --dim:#98a2b8;
+
+    --primary:#7c3aed;
+    --primary-2:#4f46e5;
+    --primary-txt:#a78bfa;
+    --accent:#22d3ee;
+
+    --ok:#34d399;   --ok-bg:rgba(52,211,153,.10);   --ok-line:rgba(52,211,153,.35);
+    --bad:#f87171;  --bad-bg:rgba(248,113,113,.10); --bad-line:rgba(248,113,113,.35);
+    --warn:#fbbf24; --warn-bg:rgba(251,191,36,.08); --warn-line:rgba(251,191,36,.32);
+    --ring:#a78bfa;
+
+    --r-sm:8px; --r:12px; --r-lg:16px; --r-xl:20px;
+    --shadow-1:inset 0 1px 0 rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.28);
+    --shadow-2:inset 0 1px 0 rgba(255,255,255,.05),0 18px 44px rgba(0,0,0,.45);
+
+    --ease-out:cubic-bezier(.16,1,.3,1);
+    --t-fast:150ms; --t:220ms; --t-slow:360ms;
+
+    --z-stage:10; --z-header:20; --z-toast:40; --z-skip:50;
+  }
+
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;min-height:100dvh;background:var(--bg);color:var(--txt);
+       font:400 15px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+  /* static ambient light: no looping motion on decoration */
+  body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(900px 620px at 8% -12%,rgba(124,58,237,.22),transparent 60%),
+               radial-gradient(760px 560px at 108% 4%,rgba(34,211,238,.10),transparent 58%),
+               radial-gradient(700px 500px at 50% 115%,rgba(79,70,229,.12),transparent 60%)}
+  h1,h2,h3,p{margin:0}
+  code{font-family:var(--mono);font-size:.88em;padding:1px 6px;border-radius:6px;background:var(--surface-3);color:#d4d8e8}
+  .ic{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;
+      stroke-linecap:round;stroke-linejoin:round}
+  .skip{position:absolute;left:12px;top:-64px;z-index:var(--z-skip);padding:10px 14px;border-radius:10px;
+        background:var(--primary);color:#fff;font-weight:600;text-decoration:none;transition:top var(--t)}
+  .skip:focus{top:12px}
+  [tabindex="-1"]:focus{outline:none}
+
+  /* ============ header ============ */
+  .top{position:sticky;top:0;z-index:var(--z-header);display:flex;align-items:center;justify-content:space-between;
+       gap:16px;padding:12px 24px;background:rgba(8,10,19,.72);border-bottom:1px solid var(--line);
+       -webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.top{background:rgba(8,10,19,.96)}}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .mark{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;color:#fff;
+        background:linear-gradient(135deg,var(--primary),var(--accent));box-shadow:0 6px 18px -6px rgba(124,58,237,.7)}
+  .mark .ic{width:20px;height:20px}
+  .brand h1{font:700 16px/1.2 var(--font);letter-spacing:-.2px}
+  .brand p{font-size:12.5px;color:var(--dim)}
+  .pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:99px;
+        font-size:12.5px;font-weight:500;white-space:nowrap;background:var(--surface-2);
+        border:1px solid var(--line);color:var(--txt-2)}
+  .pill .ic{width:14px;height:14px}
+  .pill.ok{color:var(--ok);border-color:var(--ok-line);background:var(--ok-bg)}
+  .pill.load{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+  .pill.err{color:var(--bad);border-color:var(--bad-line);background:var(--bad-bg)}
+  .pill.warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+  #sessPill::before,.pill.warn::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  #sessPill::before{background:var(--primary-txt)}
+  .spin{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;
+        animation:spin .8s linear infinite}
+  .gh{position:relative;display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:99px;
+      font-size:12.5px;font-weight:600;white-space:nowrap;text-decoration:none;color:var(--txt);
+      background:var(--surface-2);border:1px solid var(--line-strong);
+      transition:background-color var(--t),border-color var(--t),transform var(--t-fast) var(--ease-out)}
+  .gh::before{content:"";position:absolute;inset:-8px -4px}           /* 44px hit area */
+  .gh svg{width:14px;height:14px;fill:currentColor}
+  .gh:hover{background:var(--surface-3);border-color:rgba(255,255,255,.28)}
+  .gh:active{transform:scale(.97)}
+  .gh:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+  /* ============ stepper ============ */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:1320px;margin:18px auto 0;padding:0 16px}
+  button.step{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:52px;
+        padding:10px 12px 12px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);
+        color:var(--dim);font:500 13.5px/1.2 var(--font);text-align:left}
+  button.step::after{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:3px;border-radius:99px;
+        background:var(--surface-3);transition:background var(--t) var(--ease-out)}
+  .step .dot{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;
+        background:var(--surface-3);color:var(--txt-2);font:700 12px var(--font);transition:all var(--t) var(--ease-out)}
+  .step .ck{display:none;width:14px;height:14px;stroke-width:2.6}
+  button.step.on,button.step.on:hover:not(:disabled){color:var(--txt);border-color:rgba(167,139,250,.55);
+        background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(79,70,229,.08)),var(--surface)}
+  .step.on .dot{background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;
+        box-shadow:0 0 0 4px rgba(124,58,237,.22)}
+  .step.on::after{background:linear-gradient(90deg,var(--primary),var(--accent))}
+  .step.done{color:var(--txt-2)}
+  .step.done .dot{background:rgba(52,211,153,.16);color:var(--ok)}
+  .step.done .n{display:none} .step.done .ck{display:block}
+  .step.done::after{background:rgba(52,211,153,.55)}
+  button.step.locked{opacity:.45;cursor:not-allowed}
+
+  /* ============ layout ============ */
+  main{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:20px;align-items:start;
+       max-width:1320px;margin:0 auto;padding:18px 16px 48px}
+  @media (min-width:1025px) and (min-height:760px){.camcol{position:sticky;top:84px}}
+  @media (max-width:1024px){
+    main{grid-template-columns:1fr}
+    /* single column: the step's own content comes first whenever the camera
+       isn't in use; it stays on top for camera registration and live test */
+    main:has(#p0:not([hidden])) .camcol,
+    main:has(#p2:not([hidden])) .camcol,
+    main:has(#p3:not([hidden])) .camcol,
+    main:has(#p1:not([hidden]) .seg[data-active="upload"]) .camcol{order:2}
+  }
+
+  .card{position:relative;margin-bottom:16px;padding:20px;border-radius:var(--r-lg);border:1px solid var(--line);
+        background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0) 42%),var(--surface);
+        box-shadow:var(--shadow-1)}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .ch{display:flex;align-items:center;gap:8px;font:600 12px/1.2 var(--font);letter-spacing:.9px;
+      text-transform:uppercase;color:var(--dim)}
+  .ch .ic{width:16px;height:16px;color:var(--primary-txt)}
+  .title{font:700 20px/1.25 var(--font);letter-spacing:-.3px;margin-bottom:16px}
+  .lead{color:var(--txt-2);line-height:1.65}
+  .note{font-size:13px;color:var(--dim);line-height:1.6}
+  .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+  .navrow{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+  .where{font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+
+  /* panel entrance: direction follows navigation (forward in from the right, back from the left) */
+  .panel.enter-fwd{animation:inR var(--t-slow) var(--ease-out)}
+  .panel.enter-back{animation:inL var(--t-slow) var(--ease-out)}
+
+  /* ============ buttons ============ */
+  button,.btn{appearance:none;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+        min-height:44px;padding:0 16px;border-radius:var(--r);border:1px solid var(--line-strong);
+        background:var(--surface-2);color:var(--txt);font:600 14.5px/1 var(--font);text-decoration:none;
+        cursor:pointer;touch-action:manipulation;
+        transition:transform var(--t-fast) var(--ease-out),background-color var(--t) var(--ease-out),
+                   border-color var(--t) var(--ease-out),box-shadow var(--t) var(--ease-out),color var(--t)}
+  button:hover:not(:disabled),.btn:hover{background:var(--surface-3);border-color:rgba(255,255,255,.22)}
+  button:active:not(:disabled),.btn:active{transform:scale(.97)}
+  button:focus-visible,.btn:focus-visible,.drop:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{isolation:isolate;border-color:transparent;color:#fff;
+        background:linear-gradient(135deg,var(--primary),var(--primary-2));
+        box-shadow:0 8px 22px -8px rgba(124,58,237,.75)}
+  /* hover DARKENS: a lighter violet drops white text below 4.5:1 */
+  button.primary::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+        background:rgba(0,0,0,.18);opacity:0;transition:opacity var(--t)}
+  button.primary:hover:not(:disabled){background:linear-gradient(135deg,var(--primary),var(--primary-2));
+        box-shadow:0 12px 28px -8px rgba(124,58,237,.9)}
+  button.primary:hover:not(:disabled)::after{opacity:1}
+  button.ghost,.btn.ghost{background:transparent}
+  button.big{min-height:50px;padding:0 20px;font-size:15px}
+  button.wide{width:100%}
+  button.sm{min-height:36px;padding:0 12px;font-size:13px;border-radius:10px}
+  button.sm::before{content:"";position:absolute;inset:-4px}          /* 44px hit area */
+  button.danger{color:var(--bad)}
+  button.live{border-color:transparent;background:var(--bad);color:#2a0b0b;animation:pulse 1.6s ease-out infinite}
+  button.live:hover:not(:disabled){background:#fb8a8a}
+  button.back{min-height:40px;padding:0 12px 0 8px;background:none;border-color:transparent;color:var(--dim);font-weight:500}
+  button.back:hover:not(:disabled){background:var(--surface-2);color:var(--txt);border-color:transparent}
+  .icon-btn{width:40px;min-height:40px;padding:0;border-radius:10px;background:transparent;border-color:transparent;color:var(--dim)}
+  .icon-btn::before{content:"";position:absolute;inset:-2px}
+  .icon-btn.danger:hover:not(:disabled){color:var(--bad);background:var(--bad-bg);border-color:var(--bad-line)}
+
+  /* option tiles (welcome + "anyone else?") */
+  button.tile{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:14px;row-gap:3px;
+        align-items:center;justify-items:start;width:100%;min-height:78px;padding:16px;text-align:left;
+        border-radius:var(--r-lg);font-weight:500}
+  .tile .ti{grid-row:1/3;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;
+        background:rgba(124,58,237,.16);color:var(--primary-txt);transition:transform var(--t) var(--ease-out)}
+  .tile .ti .ic{width:22px;height:22px}
+  .tile .tt{font:600 15px/1.3 var(--font);color:var(--txt)}
+  .tile .td{grid-column:2;font:400 13px/1.45 var(--font);color:var(--dim)}
+  .tile .go{grid-row:1/3;grid-column:3;color:var(--dim);transition:transform var(--t) var(--ease-out),color var(--t)}
+  button.tile:hover:not(:disabled){border-color:rgba(167,139,250,.5);background:#1d2138}
+  button.tile:hover:not(:disabled) .go{transform:translateX(4px);color:var(--primary-txt)}
+  button.tile:hover:not(:disabled) .ti{transform:scale(1.06)}
+  button.tile.accent{border-color:rgba(124,58,237,.45);
+        background:linear-gradient(135deg,rgba(124,58,237,.16),rgba(79,70,229,.06)),var(--surface-2)}
+
+  /* ============ form controls ============ */
+  label.f{display:flex;flex-direction:column;gap:7px;margin-bottom:14px;font-size:13px;font-weight:500;color:var(--txt-2)}
+  input:not([type=checkbox]):not([type=range]):not([type=file]),select{
+        width:100%;min-height:46px;padding:10px 12px;border-radius:var(--r);border:1px solid var(--line-strong);
+        background:var(--surface-2);color:var(--txt);font:400 16px/1.3 var(--font);
+        transition:border-color var(--t),box-shadow var(--t)}
+  input::placeholder{color:#7d8699}
+  input:not([type=checkbox]):not([type=range]):hover,select:hover{border-color:rgba(255,255,255,.24)}
+  input:not([type=checkbox]):not([type=range]):focus-visible,select:focus-visible{outline:none;
+        border-color:var(--primary-txt);box-shadow:0 0 0 3px rgba(167,139,250,.28)}
+  input.shake{border-color:var(--bad)!important;animation:sh .32s}
+  select{appearance:none;padding-right:38px;cursor:pointer;background-repeat:no-repeat;background-position:right 12px center;
+        background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2398a2b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+  #camSel{flex:1;min-width:150px;width:auto}
+
+  /* camera | upload switch with a sliding indicator */
+  .seg{position:relative;display:grid;grid-template-columns:1fr 1fr;margin-bottom:16px;padding:4px;
+       border-radius:13px;background:var(--surface-2);border:1px solid var(--line)}
+  .seg::before{content:"";position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:10px;
+       background:linear-gradient(135deg,var(--primary),var(--primary-2));box-shadow:0 6px 16px -6px rgba(124,58,237,.8);
+       transition:transform var(--t-slow) var(--ease-out)}
+  .seg[data-active="upload"]::before{transform:translateX(100%)}
+  .seg button{z-index:1;min-height:42px;background:none;border:none;color:var(--dim)}
+  .seg button:hover:not(:disabled){background:none;color:var(--txt)}
+  .seg button.on,.seg button.on:hover:not(:disabled){color:#fff}
+
+  /* threshold slider */
+  input[type=range]{appearance:none;-webkit-appearance:none;flex:1;height:28px;margin:0;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;
+        background:linear-gradient(90deg,var(--primary) 0 var(--fill,41.7%),var(--surface-3) var(--fill,41.7%))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;
+        background:#fff;border:5px solid var(--primary);box-shadow:0 2px 12px rgba(124,58,237,.6);transition:transform var(--t-fast)}
+  input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
+  input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:var(--surface-3)}
+  input[type=range]::-moz-range-progress{height:6px;border-radius:99px;background:var(--primary)}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:5px solid var(--primary)}
+  input[type=range]:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:99px}
+  .thr{display:flex;align-items:center;gap:14px}
+  .thr-val{min-width:58px;padding:6px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);
+        text-align:center;font:700 15px var(--font);font-variant-numeric:tabular-nums}
+
+  /* on/off switch (real checkbox underneath) */
+  .switch{display:flex;align-items:center;gap:12px;min-height:44px;margin-top:14px;font-size:14px;cursor:pointer}
+  .switch input{position:absolute;opacity:0;width:1px;height:1px}
+  .switch .sw{position:relative;flex:none;width:44px;height:26px;border-radius:99px;background:var(--surface-3);
+        border:1px solid var(--line-strong);transition:background var(--t)}
+  .switch .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+        background:#fff;transition:transform var(--t) var(--ease-out)}
+  .switch input:checked+.sw{background:var(--primary);border-color:transparent}
+  .switch input:checked+.sw::after{transform:translateX(18px)}
+  .switch input:focus-visible+.sw{outline:2px solid var(--ring);outline-offset:2px}
+
+  /* ============ camera stage ============ */
+  .stage{position:relative;aspect-ratio:4/3;overflow:hidden;isolation:isolate;border-radius:var(--r-xl);
+         border:1px solid var(--line);background:radial-gradient(120% 90% at 50% 38%,#121531,#05060b)}
+  .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .stage canvas{position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none}
+  .stage .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+         gap:6px;padding:20px;text-align:center;color:var(--dim)}
+  .stage .empty .ic{width:38px;height:38px;margin-bottom:6px;color:#56608a;stroke-width:1.6}
+  .stage .empty span{font-weight:600;color:var(--txt-2)}
+  .stage .empty small{font-size:12.5px}
+  /* face guide: oval + scan corners, shown during guided capture */
+  .guide{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity var(--t-slow)}
+  .stage.guiding .guide{opacity:1}
+  .guide .oval{position:absolute;left:50%;top:46%;width:36%;aspect-ratio:3/4;transform:translate(-50%,-50%);
+         border-radius:50%;border:2px dashed rgba(34,211,238,.6);box-shadow:0 0 0 9999px rgba(5,6,11,.32)}
+  .guide i{position:absolute;width:30px;height:30px;border:3px solid var(--accent);opacity:.9}
+  .guide .tl{top:14px;left:14px;border-right:0;border-bottom:0;border-top-left-radius:12px}
+  .guide .tr{top:14px;right:14px;border-left:0;border-bottom:0;border-top-right-radius:12px}
+  .guide .bl{bottom:14px;left:14px;border-right:0;border-top:0;border-bottom-left-radius:12px}
+  .guide .br{bottom:14px;right:14px;border-left:0;border-top:0;border-bottom-right-radius:12px}
+  /* scan line: only while a capture or live test is actually running */
+  .scanline{position:absolute;left:0;right:0;top:0;z-index:1;height:100%;pointer-events:none;opacity:0;
+         transform:translateY(-100%);background:linear-gradient(to bottom,transparent 72%,rgba(34,211,238,.10))}
+  .scanline::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+         background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 14px var(--accent)}
+  .stage.scanning .scanline{opacity:1;animation:scan 2.4s ease-in-out infinite alternate}
+  .badge{position:absolute;top:12px;left:12px;z-index:3;display:inline-flex;align-items:center;gap:7px;padding:6px 11px;
+         border-radius:99px;font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums;
+         background:rgba(5,6,11,.66);border:1px solid var(--line-strong);
+         -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  /* capture prompt: bottom bar per shot, full-frame card for "get ready" */
+  .prompt{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;
+         gap:16px;padding:44px 20px 18px;pointer-events:none;
+         background:linear-gradient(to top,rgba(5,6,11,.94),rgba(5,6,11,.62) 62%,transparent)}
+  .prompt .c{font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#8fe9f7}
+  .prompt .t{margin-top:4px;font:800 26px/1.15 var(--font);letter-spacing:-.4px}
+  .prompt .h{margin-top:5px;font-size:13.5px;color:#c7d2e5}
+  .ring{position:relative;flex:none;width:64px;height:64px}
+  .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .ring circle{fill:none;stroke-width:5}
+  .ring .trk{stroke:rgba(255,255,255,.14)}
+  .ring .prog{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:175.93;stroke-dashoffset:0}
+  .ring .cd{position:absolute;inset:0;display:grid;place-items:center;font:800 24px var(--font);font-variant-numeric:tabular-nums}
+  .prompt.ready{inset:0;flex-direction:column-reverse;align-items:center;justify-content:center;gap:18px;padding:24px;
+         text-align:center;background:rgba(5,6,11,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+         animation:fadeIn var(--t-slow) var(--ease-out)}
+  .prompt.ready .pbody{max-width:440px}
+  .prompt.ready .t{font-size:36px}
+  .prompt.ready .h{font-size:14.5px}
+  .prompt.ready .ring{width:108px;height:108px}
+  .prompt.ready .ring .cd{font-size:40px}
+  .flash{position:absolute;inset:0;z-index:4;background:#fff;opacity:0;pointer-events:none}
+  .flash.on{animation:fl .38s ease-out}
+
+  /* ============ registration ============ */
+  .progress{height:6px;margin-top:16px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+  .progress>div{width:100%;height:100%;transform:scaleX(0);transform-origin:left;
+         background:linear-gradient(90deg,var(--primary),var(--accent));transition:transform var(--t-slow) var(--ease-out)}
+  .drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 16px;border-radius:var(--r-lg);
+         border:1.5px dashed rgba(255,255,255,.18);background:rgba(255,255,255,.015);text-align:center;cursor:pointer;
+         color:var(--dim);transition:border-color var(--t),background var(--t)}
+  .drop .di{display:grid;place-items:center;width:48px;height:48px;margin-bottom:6px;border-radius:14px;
+         background:rgba(34,211,238,.10);color:var(--accent);transition:transform var(--t) var(--ease-out)}
+  .drop .di .ic{width:24px;height:24px}
+  .drop b{font-size:15px;color:var(--txt)}
+  .drop small{font-size:12.5px}
+  .drop:hover,.drop.over{border-color:var(--accent);background:rgba(34,211,238,.06)}
+  .drop:hover .di,.drop.over .di{transform:translateY(-2px)}
+  .drop.busy{opacity:.5;pointer-events:none}
+  .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .thumbs img{width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--line-strong);
+         animation:thumbIn var(--t) var(--ease-out)}
+  .log{max-height:112px;margin-top:10px;overflow-y:auto;font:12px/1.7 var(--mono);color:var(--dim)}
+  .log .e{color:var(--bad)} .log .s{color:var(--ok)}
+  .okbox,.warnbox{display:flex;align-items:flex-start;gap:10px;margin-top:16px;padding:12px 14px;border-radius:var(--r);
+         font-size:14px;line-height:1.55;animation:rise var(--t-slow) var(--ease-out)}
+  .okbox{background:var(--ok-bg);border:1px solid var(--ok-line);color:#bff3dc}
+  .okbox .ic{color:var(--ok);margin-top:2px}
+  .warnbox{background:var(--warn-bg);border:1px solid var(--warn-line);color:#e9d8a6}
+  .warnbox .ic{color:var(--warn);margin-top:2px}
+  .okt{display:inline-flex;align-items:center;gap:6px;color:var(--ok);font-weight:600}
+  .okt .ic{width:15px;height:15px}
+  .bad{color:var(--bad);font-weight:600}
+
+  /* ============ welcome / ask ============ */
+  .hero{padding:28px}
+  .hero-mark{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;color:#fff;
+         background:linear-gradient(135deg,var(--primary),var(--accent));box-shadow:0 12px 30px -10px rgba(124,58,237,.8)}
+  .hero-mark .ic{width:28px;height:28px}
+  .hero-t{margin:18px 0 10px;font:800 30px/1.15 var(--font);letter-spacing:-.7px}
+  .grad{background:linear-gradient(90deg,#c4b5fd,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px;padding:0;list-style:none}
+  .chips li{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:99px;font-size:13px;
+         background:var(--surface-2);border:1px solid var(--line);color:var(--txt-2)}
+  .chips .ic{width:15px;height:15px;color:var(--accent)}
+  .tiles{display:grid;gap:10px}
+  .resume{display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:12px 14px;border-radius:var(--r);
+         background:var(--surface-2);border:1px solid var(--line);animation:rise var(--t-slow) var(--ease-out)}
+  .resume>.ic{color:var(--primary-txt)}
+  .resume .rb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .resume .rb .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .privacy{display:flex;align-items:flex-start;gap:8px;margin-top:18px}
+  .privacy .ic{width:16px;height:16px;margin-top:2px;color:var(--ok)}
+  .ask{padding:28px 20px;text-align:center}
+  .ask-i{display:inline-grid;place-items:center;width:54px;height:54px;border-radius:50%;
+         background:rgba(124,58,237,.16);color:var(--primary-txt)}
+  .ask-i .ic{width:26px;height:26px}
+  .ask .q{margin:14px 0 20px;font:700 22px/1.3 var(--font);letter-spacing:-.3px}
+  .choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+  /* ============ people ============ */
+  .people{display:flex;flex-direction:column;gap:8px}
+  .person{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 12px;border-radius:var(--r);
+         background:var(--surface-2);border:1px solid var(--line);
+         animation:rise var(--t-slow) var(--ease-out) both;animation-delay:calc(var(--i,0) * 40ms)}
+  .person.flag{border-color:var(--warn-line);background:linear-gradient(90deg,rgba(251,191,36,.07),transparent 60%),var(--surface-2)}
+  .av{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;
+      font:700 13px var(--font);color:#fff;background:hsl(var(--h) 55% 26%);box-shadow:0 0 0 2px hsl(var(--h) 60% 48% / .45)}
+  .pinfo{flex:1;min-width:0}
+  .pname{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:600;overflow-wrap:anywhere}
+  .pmeta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px;font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .coh{display:inline-flex;align-items:center;gap:7px}
+  .meter{display:inline-block;width:46px;height:5px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+  .meter>span{display:block;width:100%;height:100%;transform-origin:left;background:var(--ok)}
+  .coh.weak{color:var(--warn)} .coh.weak .meter>span{background:var(--warn)}
+  .dupb{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:500;
+        color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line)}
+  .dupb .ic{width:13px;height:13px}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+  .kv>div{display:grid;gap:3px;padding:12px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--line)}
+  .kv .ic{margin-bottom:4px;color:var(--primary-txt)}
+  .kv b{font:700 19px/1.1 var(--font);font-variant-numeric:tabular-nums}
+  .kv span{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
+
+  /* ============ duplicate-identity warning ============ */
+  .dup{margin:0 0 12px;padding:14px;border-radius:var(--r);border:1px solid var(--warn-line);background:var(--warn-bg);
+       color:#e9d8a6;animation:rise var(--t-slow) var(--ease-out)}
+  .dup-h{display:flex;align-items:flex-start;gap:10px}
+  .dup-h>.ic{margin-top:2px;color:var(--warn)}
+  .dup .dt{font-weight:600;color:#fde68a}
+  .dup .dd{margin-top:4px;font-size:13px;line-height:1.55}
+  .dup .row{margin-top:12px}
+  .dup button.sm{background:rgba(0,0,0,.22);border-color:var(--warn-line);color:#fde68a}
+  .dup button.sm:hover:not(:disabled){background:rgba(251,191,36,.15)}
+  .dup .ic{width:16px;height:16px}
+  .dup.slim{display:flex;align-items:center;gap:10px}
+  .dup.slim>span{flex:1}
+  #regDone .dup{margin-top:12px}
+
+  /* ============ live test ============ */
+  .verdict{display:flex;align-items:center;gap:14px;min-height:86px;margin-top:16px;padding:16px;border-radius:var(--r-lg);
+        background:var(--surface-2);border:1px solid var(--line);
+        transition:border-color var(--t),background-color var(--t)}
+  .verdict .vi{display:grid;place-items:center;flex:none;width:50px;height:50px;border-radius:50%;
+        background:var(--surface-3);color:var(--dim)}
+  .verdict .vi .ic{width:24px;height:24px;stroke-width:2.4}
+  .verdict .who{font:700 24px/1.2 var(--font);letter-spacing:-.3px;overflow-wrap:anywhere}
+  .verdict .who.muted{font-size:17px;color:var(--txt-2)}
+  .verdict .who.warnc{font-size:16px;color:var(--warn)}
+  .verdict .sc{margin-top:4px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .verdict .sc b{color:var(--txt-2)}
+  .verdict.hit{border-color:var(--ok-line);background:linear-gradient(135deg,rgba(52,211,153,.13),transparent 70%),var(--surface-2)}
+  .verdict.hit .vi{background:rgba(52,211,153,.16);color:var(--ok)}
+  .verdict.miss{border-color:var(--bad-line);background:linear-gradient(135deg,rgba(248,113,113,.13),transparent 70%),var(--surface-2)}
+  .verdict.miss .vi{background:rgba(248,113,113,.16);color:var(--bad)}
+  .verdict.pop{animation:pop .28s var(--ease-out)}
+  .bars{display:flex;flex-direction:column;gap:9px;margin-top:16px}
+  .bar{display:grid;grid-template-columns:112px 1fr 56px;gap:10px;align-items:center;font-size:13px}
+  .bar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+  .bar .tr{position:relative;height:10px;border-radius:99px;background:var(--surface-3)}
+  .bar .fl{position:absolute;inset:0;border-radius:99px;transform-origin:left;background:#6b749e}
+  .bar.win .fl{background:linear-gradient(90deg,#8b5cf6,#a78bfa)}
+  .bar.win.pass .fl{background:linear-gradient(90deg,#10b981,var(--ok))}
+  .bar .thline{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:var(--warn)}
+  .bar .vl{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+  .bar.win .nm,.bar.win .vl{color:var(--txt);font-weight:600}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+  .stats.three{grid-template-columns:repeat(3,1fr);margin-top:10px}
+  .stat{padding:12px 10px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--line);text-align:center}
+  .stat .v{font:700 22px/1.1 var(--font);font-variant-numeric:tabular-nums}
+  .stat .k{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:5px;
+        font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
+  .stat .k .ic{width:13px;height:13px}
+  .sweep{margin-top:16px}
+  .sweep canvas{display:block;width:100%;height:96px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--line)}
+  .axis{display:flex;justify-content:space-between;margin-top:6px;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 6px;font-size:12.5px;color:var(--dim)}
+  .lg::before{content:"";display:inline-block;width:16px;height:3px;margin-right:7px;border-radius:2px;vertical-align:middle}
+  .lg.acc::before{background:#a78bfa}
+  .lg.band::before{height:10px;background:rgba(124,58,237,.4)}
+  .lg.cur::before{background:var(--warn)}
+
+  .toast{position:fixed;left:50%;bottom:24px;z-index:var(--z-toast);display:flex;align-items:center;gap:10px;
+         max-width:calc(100vw - 32px);padding:12px 16px;border-radius:12px;font-size:14px;transform:translateX(-50%);
+         background:rgba(30,34,52,.94);border:1px solid var(--line-strong);box-shadow:var(--shadow-2);
+         -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);animation:toastIn .3s var(--ease-out)}
+  .toast .ic{color:var(--primary-txt)}
+
+  /* ============ motion ============ */
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}}
+  @keyframes inR{from{opacity:0;transform:translateX(16px)}}
+  @keyframes inL{from{opacity:0;transform:translateX(-16px)}}
+  @keyframes fadeIn{from{opacity:0}}
+  @keyframes pop{0%{transform:scale(.98)}60%{transform:scale(1.012)}100%{transform:scale(1)}}
+  @keyframes thumbIn{from{opacity:0;transform:scale(.8)}}
+  @keyframes toastIn{from{opacity:0;transform:translate(-50%,10px)}}
+  @keyframes fl{from{opacity:.8}to{opacity:0}}
+  @keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes scan{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(248,113,113,.55)}100%{box-shadow:0 0 0 10px rgba(248,113,113,0)}}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+      transition-duration:.01ms!important;scroll-behavior:auto!important}
+    .stage.scanning .scanline{display:none}
+  }
+
+  /* ============ small screens ============ */
+  @media (max-width:640px){
+    body{font-size:16px}
+    .top{flex-wrap:wrap;padding:10px 14px}
+    .brand p{display:none}
+    .pills{justify-content:flex-start;width:100%}
+    .steps{display:flex;gap:6px;margin-top:12px;padding:0 12px}
+    button.step{flex:0 0 auto;min-height:48px;padding:8px 10px 11px}
+    button.step.on{flex:1}
+    .step .lbl{display:none} .step.on .lbl{display:inline}
+    main{gap:14px;padding:14px 12px 36px}
+    .card{padding:16px}
+    .hero{padding:20px}
+    .hero-t{font-size:25px}
+    .grid2,.choice{grid-template-columns:1fr}
+    .stats,.kv{grid-template-columns:repeat(2,1fr)}
+    .bar{grid-template-columns:84px 1fr 48px}
+    .prompt{padding:30px 14px 12px}
+    .prompt .t{font-size:20px}
+    .ring{width:52px;height:52px} .ring .cd{font-size:20px}
+    .prompt.ready .t{font-size:27px}
+    .prompt.ready .ring{width:88px;height:88px} .prompt.ready .ring .cd{font-size:32px}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the steps</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-file-up" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.5v15a1 1 0 0 0 1.53.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 6 4.5z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"><svg class="ic"><use href="#i-scan"/></svg></span>
+    <div>
+      <h1>Face Recognition</h1>
+      <p>Live accuracy demo &middot; MTCNN + ArcFace</p>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill load" id="status"><span class="spin" aria-hidden="true"></span>loading models&hellip;</span>
+    <span class="pill" id="sessPill">0 registered</span>
+    <span class="pill warn" id="dupPill" hidden></span>
+    <a class="gh" href="https://github.com/Shree45x/Automated-attendance-Capturing-system-Using-MTCNN-and-ArcFace-without-Model-trainning" target="_blank"
+       rel="noopener noreferrer" aria-label="Star this project on GitHub (opens in a new tab)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
+      <span>Star on GitHub</span>
+    </a>
+  </div>
+</header>
+
+<nav class="steps" aria-label="Registration steps">
+  <button class="step" data-k="1"><span class="dot"><span class="n">1</span><svg class="ic ck" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Register</span></button>
+  <button class="step" data-k="2"><span class="dot"><span class="n">2</span><svg class="ic ck" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Anyone else?</span></button>
+  <button class="step" data-k="3"><span class="dot"><span class="n">3</span><svg class="ic ck" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Session file</span></button>
+  <button class="step" data-k="4"><span class="dot"><span class="n">4</span><svg class="ic ck" aria-hidden="true"><use href="#i-check"/></svg></span><span class="lbl">Live test</span></button>
+</nav>
+
+<main id="main" tabindex="-1">
+  <!-- ================= LEFT: CAMERA ================= -->
+  <div class="camcol">
+    <section class="card" aria-label="Camera">
+      <div class="card-h"><h2 class="ch"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Camera</h2></div>
+      <div class="stage" id="stage">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="guide" aria-hidden="true"><span class="oval"></span><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+        <div class="scanline" aria-hidden="true"></div>
+        <div class="empty" id="camEmpty">
+          <svg class="ic" aria-hidden="true"><use href="#i-video-off"/></svg>
+          <span>Camera is off</span>
+          <small>Start it below &mdash; or register by uploading photos instead</small>
+        </div>
+        <div class="badge" id="badge" hidden></div>
+        <div class="prompt" id="prompt" role="status" aria-live="polite" hidden>
+          <div class="pbody">
+            <div class="c" id="pC"></div>
+            <div class="t" id="pT"></div>
+            <div class="h" id="pH"></div>
+          </div>
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 64 64"><circle class="trk" cx="32" cy="32" r="28"/><circle class="prog" id="pRing" cx="32" cy="32" r="28"/></svg>
+            <span class="cd" id="pCd"></span>
+          </div>
+        </div>
+        <div class="flash" id="flash"></div>
+      </div>
+      <div class="row">
+        <button id="camBtn"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><span>Start camera</span></button>
+        <select id="camSel" aria-label="Camera device"></select>
+      </div>
+      <p class="note" style="margin-top:10px">Browsers only expose the camera on <b>localhost</b> or <b>https</b>.</p>
+    </section>
+
+    <section class="card" id="testCropsCard" hidden aria-label="Recent test crops">
+      <div class="card-h"><h2 class="ch"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg>Recent test crops</h2></div>
+      <div class="thumbs" id="testThumbs"></div>
+    </section>
+  </div>
+
+  <!-- ================= RIGHT: STEPS ================= -->
+  <div>
+
+    <!-- ---------- 0 · WELCOME ---------- -->
+    <section id="p0" class="panel" tabindex="-1">
+      <div class="card hero">
+        <span class="hero-mark" aria-hidden="true"><svg class="ic"><use href="#i-scan"/></svg></span>
+        <h2 class="hero-t">Register a face in 30 seconds.<br><span class="grad">No model training.</span></h2>
+        <p class="lead">
+          Capture 10 guided angles with the live camera, or upload 10&ndash;15 photos. Those images
+          are the whole database &mdash; then test recognition live and see exactly how accurate it is.
+        </p>
+        <ul class="chips" aria-label="Highlights">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>10&ndash;15 images per person</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg>Live accuracy scoring</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Nothing saved on the server</li>
+        </ul>
+        <div id="resumeBox"></div>
+        <div class="tiles">
+          <button class="tile accent" id="newCamBtn">
+            <span class="ti"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg></span>
+            <span class="tt">Register with live camera</span>
+            <span class="td">Guided: 10 face angles, about 30 seconds per person</span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-right"/></svg>
+          </button>
+          <button class="tile" id="newUpBtn">
+            <span class="ti"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg></span>
+            <span class="tt">Register by uploading photos</span>
+            <span class="td">10&ndash;15 photos of each person, one face per photo</span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-right"/></svg>
+          </button>
+        </div>
+        <div class="row">
+          <button class="ghost" id="importBtn"><svg class="ic" aria-hidden="true"><use href="#i-file-up"/></svg>Import a .pkl file</button>
+          <input type="file" id="pklFile" accept=".pkl" hidden>
+        </div>
+        <p class="note privacy"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>
+          <span>Your faces are never stored on our server. Embeddings live in this browser session,
+          and the saved copy lives only on <b>this device</b>.</span></p>
+      </div>
+    </section>
+
+    <!-- ---------- 1 · REGISTER ---------- -->
+    <section id="p1" class="panel" tabindex="-1" hidden>
+      <div class="navrow">
+        <button class="back" data-back="0"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Back</button>
+        <span class="where">Step 1 of 4</span>
+      </div>
+      <div class="card">
+        <h2 class="title" id="regTitle">Register person 1</h2>
+        <label class="f">Name
+          <input id="regName" placeholder="e.g. Aryan" autocomplete="off" maxlength="60">
+        </label>
+
+        <div class="seg" id="modeSeg" data-active="camera" role="group" aria-label="Registration method">
+          <button data-mode="camera" class="on" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Live camera</button>
+          <button data-mode="upload" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg>Upload photos</button>
+        </div>
+
+        <div id="modeCamera">
+          <label class="f">Face angles to capture
+            <select id="regShots">
+              <option value="10" selected>10 angles (recommended)</option>
+              <option value="15">15 angles (best accuracy)</option>
+            </select>
+          </label>
+          <div class="row" style="margin-top:4px">
+            <button class="primary big" id="regStart"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg>Start guided capture</button>
+            <button class="big ghost" id="regStop" hidden><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg>Stop</button>
+          </div>
+          <div class="progress" aria-hidden="true"><div id="regBar"></div></div>
+          <p class="note" style="margin-top:10px">
+            You get <b>5 seconds</b> to read and get ready, then a short countdown before each photo.
+            Follow the instruction on the camera and keep only one face in the frame.
+          </p>
+        </div>
+
+        <div id="modeUpload" hidden>
+          <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose photos of this person to upload">
+            <span class="di" aria-hidden="true"><svg class="ic"><use href="#i-upload"/></svg></span>
+            <b>Drop photos here</b>
+            <span>or click to choose files</span>
+            <small>10&ndash;15 photos of this one person &middot; different angles &middot; one face per photo</small>
+          </div>
+          <div class="progress" aria-hidden="true"><div id="upBar"></div></div>
+          <p class="note" id="upStatus" style="margin-top:10px">
+            Each photo is cropped with MTCNN and embedded exactly like a camera shot.
+          </p>
+        </div>
+        <input type="file" id="file" accept="image/*" multiple hidden>
+
+        <div class="thumbs" id="regThumbs"></div>
+        <div class="log" id="regLog" aria-live="polite"></div>
+        <div id="regDone"></div>
+      </div>
+    </section>
+
+    <!-- ---------- 2 · ANYONE ELSE ---------- -->
+    <section id="p2" class="panel" tabindex="-1" hidden>
+      <div class="navrow">
+        <button class="back" data-back="1"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Back</button>
+        <span class="where">Step 2 of 4</span>
+      </div>
+      <div class="card ask">
+        <span class="ask-i" aria-hidden="true"><svg class="ic"><use href="#i-users"/></svg></span>
+        <h2 class="q">Is there someone else to register with you?</h2>
+        <div class="choice">
+          <button class="tile accent" id="yesBtn">
+            <span class="ti"><svg class="ic" aria-hidden="true"><use href="#i-user-plus"/></svg></span>
+            <span class="tt">Yes, register another person</span>
+            <span class="td">Adds them to this same session</span>
+          </button>
+          <button class="tile" id="noBtn">
+            <span class="ti"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></span>
+            <span class="tt">No, continue</span>
+            <span class="td">Build the session file, then test</span>
+          </button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3 class="ch"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg>Registered so far</h3></div>
+        <div id="dup2"></div>
+        <div class="people" id="people2"></div>
+      </div>
+    </section>
+
+    <!-- ---------- 3 · SESSION FILE ---------- -->
+    <section id="p3" class="panel" tabindex="-1" hidden>
+      <div class="navrow">
+        <button class="back" data-back="2"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Back</button>
+        <span class="where">Step 3 of 4</span>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 class="ch"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg>Session embeddings</h2></div>
+        <p class="lead" style="margin-bottom:16px">
+          Every registered face was cropped with MTCNN, normalised the same way <code>main.py</code>
+          does it, and turned into a 512-number ArcFace vector. This is the whole database &mdash;
+          the <code>.pkl</code> below is the same format <code>face_embd.py</code> writes.
+        </p>
+        <div id="dup3"></div>
+        <div class="people" id="people3"></div>
+        <div class="kv" id="sessKv"></div>
+        <label class="switch"><input type="checkbox" id="remember" checked><span class="sw" aria-hidden="true"></span>
+          <span>Remember this session on this device</span></label>
+        <p class="note" id="savedMsg" aria-live="polite" style="margin-top:4px"></p>
+        <div class="row">
+          <a class="btn ghost" id="dlPkl" href="/api/session/export.pkl" download="student_embeddings.pkl">
+            <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download .pkl</a>
+          <button class="ghost" id="addMoreBtn"><svg class="ic" aria-hidden="true"><use href="#i-user-plus"/></svg>Register another person</button>
+        </div>
+      </div>
+      <button class="primary big wide" id="toTest">
+        <svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg>Continue to live test
+        <svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
+    </section>
+
+    <!-- ---------- 4 · LIVE TEST ---------- -->
+    <section id="p4" class="panel" tabindex="-1" hidden>
+      <div class="navrow">
+        <button class="back" data-back="3"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg>Back</button>
+        <span class="where">Step 4 of 4</span>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 class="ch"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg>Live recognition</h2></div>
+        <div id="dup4"></div>
+        <div class="grid2">
+          <label class="f">Who is in front of the camera?
+            <select id="truth"><option value="">(not set &mdash; no scoring)</option></select>
+          </label>
+          <label class="f">Test every (seconds)
+            <input id="testGap" type="number" value="2" min="0.5" step="0.5" inputmode="decimal">
+          </label>
+        </div>
+        <div class="row" style="margin-top:0">
+          <button class="primary" id="testBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg><span>Start live test</span></button>
+          <button class="ghost" id="oneBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Single shot</button>
+          <button class="ghost" id="backRegBtn"><svg class="ic" aria-hidden="true"><use href="#i-user-plus"/></svg>Register more people</button>
+        </div>
+        <div class="verdict" id="verdict" aria-live="polite">
+          <span class="vi" aria-hidden="true"><svg class="ic"><use href="#i-scan"/></svg></span>
+          <div><div class="who muted">No test yet</div>
+          <div class="sc">Choose who is in front of the camera to score accuracy</div></div>
+        </div>
+        <div class="bars" id="bars"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h3 class="ch"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg>Decision threshold</h3></div>
+        <div class="thr">
+          <input type="range" id="thr" min="0.20" max="0.80" step="0.01" value="0.45" aria-label="Decision threshold" aria-describedby="thrHelp">
+          <span class="thr-val" id="thrVal">0.45</span>
+        </div>
+        <p class="note" id="thrHelp" style="margin-top:8px">
+          Starts at <b>0.45</b>, the value <code>main.py</code> uses. Moving it re-scores
+          <b>every test already taken</b> &mdash; the model does not re-run.
+        </p>
+        <div class="stats">
+          <div class="stat"><div class="v" id="sAcc">&ndash;</div><div class="k"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>accuracy</div></div>
+          <div class="stat"><div class="v" id="sN">0</div><div class="k">scored</div></div>
+          <div class="stat"><div class="v" id="sScore">&ndash;</div><div class="k">mean top</div></div>
+          <div class="stat"><div class="v" id="sMargin">&ndash;</div><div class="k">mean margin</div></div>
+        </div>
+        <div class="stats three">
+          <div class="stat"><div class="v" id="sHit" style="color:var(--ok)">0</div><div class="k"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>correct</div></div>
+          <div class="stat"><div class="v" id="sWrong" style="color:var(--bad)">0</div><div class="k"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>wrong id</div></div>
+          <div class="stat"><div class="v" id="sRej" style="color:var(--warn)">0</div><div class="k"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>rejected</div></div>
+        </div>
+        <div class="sweep">
+          <canvas id="sweep" width="600" height="96" role="img" aria-label="Accuracy at every threshold" aria-describedby="sweepNote"></canvas>
+          <div class="axis" aria-hidden="true"><span>0.20</span><span>0.35</span><span>0.50</span><span>0.65</span><span>0.80</span></div>
+          <div class="legend" aria-hidden="true"><span class="lg acc">accuracy</span><span class="lg band">best band</span><span class="lg cur">current threshold</span></div>
+          <p class="note" id="sweepNote"></p>
+        </div>
+        <div class="row"><button class="ghost" id="resetBtn"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>Reset test session</button></div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<canvas id="grab" hidden></canvas>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate=iso=>{try{return new Date(iso).toLocaleString()}catch(e){return iso}};
+const icon=(id,cls='')=>`<svg class="ic ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const reduceMotion=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+function setBtn(el,ic,label){ el.innerHTML=icon(ic)+`<span>${esc(label)}</span>`; }
+function setBar(id,frac){ $(id).style.transform=`scaleX(${Math.max(0,Math.min(1,frac))})`; }
+function initials(name){
+  const w=String(name).trim().split(/\s+/).filter(Boolean);
+  if(!w.length) return '?';
+  return (w.length>1?w[0][0]+w[w.length-1][0]:w[0].slice(0,2)).toUpperCase();
+}
+function hue(name){ let h=0; for(const ch of String(name)) h=(h*31+ch.codePointAt(0))>>>0; return h%360; }
+const video=$('video'), overlay=$('overlay'), grab=$('grab');
+
+let stream=null, ready=false, step=0;
+let capturing=false, uploading=false, abortCap=false, thumbsFor=null;
+let regMode='camera';
+let sess={people:[],duplicates:[]}, peopleCount=0, dupes=[];
+let testTimer=null, busy=false, tests=[], lastWho=null;
+const IMPOSTOR='__impostor__';
+const MIN_GOOD=5;
+const READY_SECONDS=5;   // read-and-get-ready pause, before the first angle only
+const SHOT_SECONDS=2;    // countdown before every shot after that
+const RING_C=2*Math.PI*28;
+const HASH=['welcome','register','more','session','test'];
+
+/* Each shot asks for a different pose. Variety is what makes 10 images
+   enough: ten near-identical frames only teach the gallery one pose. */
+const ANGLES=[
+  {t:'Look STRAIGHT at the camera',       h:'neutral face, eyes on the lens'},
+  {t:'Turn your head to YOUR LEFT',       h:'about 20 degrees, keep both eyes visible'},
+  {t:'Turn your head to YOUR RIGHT',      h:'about 20 degrees, keep both eyes visible'},
+  {t:'Lift your chin UP',                 h:'a small tilt, keep looking at the camera'},
+  {t:'Lower your chin DOWN',              h:'a small tilt, keep looking at the camera'},
+  {t:'Tilt toward your LEFT shoulder',    h:'roll your head, do not turn it'},
+  {t:'Tilt toward your RIGHT shoulder',   h:'roll your head, do not turn it'},
+  {t:'SMILE',                             h:'a natural expression change'},
+  {t:'Move a little CLOSER',              h:'let your face fill more of the frame'},
+  {t:'Look STRAIGHT again',               h:'relaxed, neutral face'},
+  {t:'Turn slightly LEFT and look UP',    h:'small movement, both eyes visible'},
+  {t:'Turn slightly RIGHT and look UP',   h:'small movement, both eyes visible'},
+  {t:'Turn slightly LEFT and look DOWN',  h:'small movement, both eyes visible'},
+  {t:'Turn slightly RIGHT and look DOWN', h:'small movement, both eyes visible'},
+  {t:'Move a little FURTHER back',        h:'keep your whole face in frame'},
+];
+
+let toastT;
+function toast(m){
+  const t=$('toast'); t.innerHTML=icon('i-check')+`<span>${esc(m)}</span>`; t.hidden=false;
+  clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,3500);
+}
+
+/* ================= model status ================= */
+async function poll(){
+  try{
+    const s=await (await fetch('/api/status')).json();
+    const p=$('status');
+    if(s.error){ p.className='pill err'; p.innerHTML=icon('i-alert')+'model error'; return; }
+    if(s.ready){ ready=true; p.className='pill ok'; p.innerHTML=icon('i-check')+`models ready (${s.seconds}s)`; syncButtons(); return; }
+  }catch(e){}
+  setTimeout(poll,1200);
+}
+function syncButtons(){
+  const on=ready&&!!stream;
+  $('testBtn').disabled=!on; $('oneBtn').disabled=!on;
+}
+
+/* ================= navigation =================
+   Every step can be revisited. Steps 2-4 need at least one registered person;
+   that is the only rule, so no jump can land on a broken state. The browser's
+   own Back/Forward buttons move between steps too. */
+const canGo=k=>k<=1||peopleCount>0;
+const stepFromHash=()=>{ const i=HASH.indexOf(location.hash.slice(1)); return i<0?0:i; };
+
+function updateStepper(){
+  document.querySelectorAll('.step').forEach(el=>{
+    const k=+el.dataset.k, ok=canGo(k);
+    el.classList.toggle('on',k===step);
+    el.classList.toggle('done',step>0&&k<step);
+    el.classList.toggle('locked',!ok);
+    if(k===step) el.setAttribute('aria-current','step'); else el.removeAttribute('aria-current');
+    if(ok) el.removeAttribute('aria-disabled'); else el.setAttribute('aria-disabled','true');
+    el.title=ok?'':'Register at least one person first';
+  });
+}
+function goStep(n,{push=true}={}){
+  if(!canGo(n)) n=1;
+  if(capturing||uploading) abortCap=true;   // leaving mid-capture: photos taken so far are kept
+  const prev=step;
+  step=n;
+  for(let i=0;i<=4;i++) $('p'+i).hidden=(i!==n);
+  const panel=$('p'+n);
+  panel.classList.remove('enter-fwd','enter-back'); void panel.offsetWidth;
+  panel.classList.add(n>=prev?'enter-fwd':'enter-back');
+  updateStepper();
+  if(n!==4){ stopTest(); clearOverlay(); }
+  $('testCropsCard').hidden=(n!==4);
+  if(push&&location.hash!=='#'+HASH[n]) history.pushState({step:n},'','#'+HASH[n]);
+  if(n===0) enterWelcome();
+  if(n===1) enterRegister();
+  if(n===2) enterMore();
+  if(n===3) enterSessionFile();
+  if(n===4) enterLiveTest();
+  window.scrollTo({top:0,behavior:reduceMotion()?'auto':'smooth'});
+  panel.focus({preventScroll:true});   // screen readers land on the new step
+}
+/* user-initiated navigation: confirm before abandoning a capture */
+function nav(n){
+  if(n===step) return;
+  if(!canGo(n)){ toast('Register at least one person first'); return; }
+  if((capturing||uploading)&&!confirm('Stop the capture in progress? Photos already taken are kept.')) return;
+  goStep(n);
+}
+document.querySelectorAll('.step').forEach(el=>el.onclick=()=>nav(+el.dataset.k));
+document.querySelectorAll('[data-back]').forEach(el=>el.onclick=()=>nav(+el.dataset.back));
+window.addEventListener('popstate',e=>{
+  const n=(e.state&&Number.isInteger(e.state.step))?e.state.step:stepFromHash();
+  if(canGo(n)) goStep(n,{push:false});
+  else{ history.replaceState({step:1},'','#register'); goStep(1,{push:false}); }
+});
+
+/* ================= camera ================= */
+async function listCams(){
+  try{
+    const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');
+    const cur=$('camSel').value;
+    $('camSel').innerHTML=d.map((x,i)=>
+      `<option value="${esc(x.deviceId)}">${esc(x.label||('Camera '+(i+1)))}</option>`).join('');
+    if(cur) $('camSel').value=cur;
+  }catch(e){}
+}
+async function startCam(){
+  try{
+    const id=$('camSel').value;
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,
+      video: id?{deviceId:{exact:id}}:{width:{ideal:1280},height:{ideal:720}}});
+    video.srcObject=stream;
+    await new Promise(r=>{ if(video.readyState>=2) r(); else video.onloadeddata=()=>r(); });
+    $('camEmpty').hidden=true;
+    setBtn($('camBtn'),'i-stop','Stop camera');
+    await listCams(); syncButtons();
+  }catch(e){
+    stream=null;
+    alert('Could not open the camera: '+e.message+
+          '\n\nAllow camera access in the browser address bar, or use "Upload photos" instead.');
+  }
+}
+function stopCam(){
+  abortCap=true; stopTest();
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  video.srcObject=null;
+  $('camEmpty').hidden=false; setBtn($('camBtn'),'i-camera','Start camera');
+  clearOverlay(); syncButtons();
+}
+$('camBtn').onclick=()=>stream?stopCam():startCam();
+$('camSel').onchange=()=>{ if(stream){ stopCam(); startCam(); } };
+
+function frameDataURL(maxW=960){
+  const vw=video.videoWidth, vh=video.videoHeight;
+  if(!vw||!vh) return null;
+  const s=Math.min(1,maxW/vw);
+  grab.width=Math.round(vw*s); grab.height=Math.round(vh*s);
+  grab.getContext('2d').drawImage(video,0,0,grab.width,grab.height);
+  return grab.toDataURL('image/jpeg',0.9);
+}
+
+/* ================= capture prompt overlay ================= */
+function showPrompt(t,h,c,mode='shot'){
+  const p=$('prompt');
+  p.hidden=false; p.classList.toggle('ready',mode==='ready');
+  $('pT').textContent=t; $('pH').textContent=h; $('pC').textContent=c||''; $('pCd').textContent='';
+}
+function hidePrompt(){ $('prompt').hidden=true; $('prompt').classList.remove('ready'); }
+function flash(){ const f=$('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+/* the ring drains once per second alongside the number */
+async function countdown(sec){
+  const ring=$('pRing');
+  ring.style.transition='none'; ring.style.strokeDashoffset=0; void ring.getBoundingClientRect();
+  ring.style.transition='stroke-dashoffset 1s linear';
+  for(let s=sec;s>0;s--){
+    if(abortCap) return;
+    $('pCd').textContent=s;
+    ring.style.strokeDashoffset=RING_C*(1-(s-1)/sec);
+    await sleep(1000);
+  }
+  $('pCd').textContent='';
+}
+
+/* ================= session api ================= */
+async function sessionInfo(){
+  const j=await (await fetch('/api/session')).json();
+  sess=j; peopleCount=j.people.length; dupes=j.duplicates||[];
+  $('sessPill').textContent=`${peopleCount} registered`;
+  $('dupPill').hidden=!dupes.length;
+  $('dupPill').textContent=`${dupes.length} possible duplicate${dupes.length===1?'':'s'}`;
+  updateStepper();
+  return j;
+}
+const dupFor=name=>dupes.filter(d=>d.a===name||d.b===name);
+
+async function renderPeople(elId){
+  const j=await sessionInfo();
+  const el=$(elId);
+  if(!j.people.length){ el.innerHTML='<p class="note">Nobody registered yet.</p>'; return j; }
+  el.innerHTML=j.people.map((p,i)=>{
+    const coh=p.cohesion, weak=coh!=null&&coh<0.55;
+    const cohTxt=coh==null?'&mdash;':coh.toFixed(3);
+    const twins=dupFor(p.id).map(d=>d.a===p.id?d.b:d.a);
+    const badge=twins.length?`<span class="dupb">${icon('i-alert')}same face as ${twins.map(esc).join(', ')}?</span>`:'';
+    return `<div class="person${twins.length?' flag':''}" style="--i:${i}">
+      <span class="av" style="--h:${hue(p.id)}" aria-hidden="true">${esc(initials(p.id))}</span>
+      <div class="pinfo">
+        <div class="pname">${esc(p.id)}${badge}</div>
+        <div class="pmeta"><span>${p.count} images</span>
+          <span class="coh${weak?' weak':''}" title="Mean similarity between this person's own images">
+            <span class="meter" aria-hidden="true"><span style="transform:scaleX(${coh==null?0:Math.max(0,Math.min(1,coh))})"></span></span>
+            cohesion ${cohTxt}${weak?' &middot; re-shoot in better light':''}</span></div>
+      </div>
+      <button class="icon-btn danger" data-del="${esc(p.id)}" aria-label="Remove ${esc(p.id)}" title="Remove ${esc(p.id)}">${icon('i-trash')}</button>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+    if(!confirm(`Remove ${b.dataset.del} from this session?`)) return;
+    await fetch('/api/person/'+encodeURIComponent(b.dataset.del),{method:'DELETE'});
+    tests=[]; await refreshCurrent(); saveToDevice();
+  });
+  return j;
+}
+
+/* re-render whatever the current step shows after the gallery changed */
+async function refreshCurrent(){
+  await sessionInfo();
+  if(!canGo(step)){ newPerson(); return; }
+  if(step===1){ const nm=$('regName').value.trim(); if(nm&&$('regDone').innerHTML) await finishPerson(nm); }
+  else if(step===2) enterMore();
+  else if(step===3) enterSessionFile();
+  else if(step===4){ fillTruth(); renderDup4(); }
+}
+
+/* ================= duplicate identities =================
+   One face registered under two names. Flagged from the stored embeddings
+   by the server; the user decides: merge (keep one name) or different people. */
+function dupCard(d){
+  // ratio ~1.0: the two names' photos are as alike as each name's own photos
+  const how=d.ratio>=1?'as alike as &mdash; or more alike than &mdash; each person&rsquo;s own photos'
+                      :`<b>${Math.round(d.ratio*100)}%</b> as alike as each person&rsquo;s own photos`;
+  return `<div class="dup">
+    <div class="dup-h">${icon('i-alert')}<div>
+      <div class="dt"><b>${esc(d.a)}</b> and <b>${esc(d.b)}</b> look like the same person</div>
+      <div class="dd">Their photos are ${how} (flagged from 88%). With two names on one face,
+        recognition flips between them at random.</div></div></div>
+    <div class="row">
+      <button class="sm" data-merge="${esc(d.b)}" data-into="${esc(d.a)}">${icon('i-merge')}Same person &mdash; keep &ldquo;${esc(d.a)}&rdquo;</button>
+      <button class="sm" data-merge="${esc(d.a)}" data-into="${esc(d.b)}">${icon('i-merge')}Same person &mdash; keep &ldquo;${esc(d.b)}&rdquo;</button>
+      <button class="sm" data-da="${esc(d.a)}" data-db="${esc(d.b)}">${icon('i-users')}Different people</button>
+    </div></div>`;
+}
+function wireDupButtons(el){
+  el.querySelectorAll('[data-merge]').forEach(b=>b.onclick=()=>mergePeople(b.dataset.merge,b.dataset.into));
+  el.querySelectorAll('[data-da]').forEach(b=>b.onclick=()=>dismissPair(b.dataset.da,b.dataset.db));
+}
+function renderDupes(elId,list=dupes){
+  const el=$(elId); el.innerHTML=list.map(dupCard).join(''); wireDupButtons(el);
+}
+function renderDup4(){
+  const el=$('dup4');
+  if(!dupes.length){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="dup slim">${icon('i-alert')}<span>${dupes.map(d=>`<b>${esc(d.a)}</b> / <b>${esc(d.b)}</b>`).join(', ')}
+    may be the same person &mdash; scores between them are a coin flip.</span>
+    <button class="sm" id="dup4go">Resolve</button></div>`;
+  $('dup4go').onclick=()=>nav(3);
+}
+async function mergePeople(source,target){
+  if(!confirm(`Merge "${source}" into "${target}"?\n\nAll of ${source}'s face images will be filed under ${target}, and the name "${source}" is removed.`)) return;
+  const j=await (await fetch('/api/person/merge',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({source,target})})).json();
+  if(j.error){ alert(j.error); return; }
+  if($('regName').value.trim()===source){ $('regName').value=target; thumbsFor=target; }
+  tests=[];   // old test results reference a name that no longer exists
+  toast(`Merged ${source} into ${target}`);
+  await refreshCurrent(); saveToDevice();
+}
+async function dismissPair(a,b){
+  const j=await (await fetch('/api/duplicates/dismiss',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({a,b})})).json();
+  if(j.error){ alert(j.error); return; }
+  toast(`${a} and ${b} marked as different people`);
+  await refreshCurrent(); saveToDevice();
+}
+
+/* ================= 1 · register ================= */
+function enterRegister(){
+  const nm=$('regName').value.trim();
+  $('regTitle').textContent=nm?`Registering ${nm}`:`Register person ${peopleCount+1}`;
+  setMode(regMode);
+}
+function newPerson(mode){
+  if(mode) regMode=mode;
+  $('regName').value=''; $('regThumbs').innerHTML=''; $('regLog').innerHTML='';
+  $('regDone').innerHTML=''; setBar('regBar',0); setBar('upBar',0);
+  $('upStatus').textContent='Each photo is cropped with MTCNN and embedded exactly like a camera shot.';
+  thumbsFor=null;
+  goStep(1);
+  setTimeout(()=>$('regName').focus(),60);
+}
+function setMode(m){
+  regMode=m;
+  $('modeSeg').dataset.active=m;
+  document.querySelectorAll('#modeSeg button').forEach(b=>{
+    const on=b.dataset.mode===m; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on));
+  });
+  $('modeCamera').hidden=(m!=='camera'); $('modeUpload').hidden=(m!=='upload');
+  if(m==='camera'&&!stream&&step===1) startCam();
+}
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+
+function log(el,msg,cls=''){
+  const d=document.createElement('div'); if(cls) d.className=cls; d.textContent=msg;
+  $(el).prepend(d);
+}
+function shake(id){ const e=$(id); e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); e.focus(); }
+
+async function sendEnroll(name,images,label){
+  if(thumbsFor!==name){ $('regThumbs').innerHTML=''; thumbsFor=name; }
+  try{
+    const r=await fetch('/api/enroll',{method:'POST',headers:{'Content-Type':'application/json'},
+                                       body:JSON.stringify({person_id:name,images})});
+    const j=await r.json();
+    if(j.error){ log('regLog','✗ '+j.error,'e'); return null; }
+    j.results.forEach(res=>{
+      if(res.ok){
+        const im=document.createElement('img'); im.src=res.crop;
+        im.alt=`Face crop ${$('regThumbs').children.length+1} of ${name}`;
+        im.title=`MTCNN confidence ${res.confidence}`;
+        $('regThumbs').append(im);
+      } else log('regLog','✗ '+(label?label+': ':'')+res.reason,'e');
+    });
+    return j;
+  }catch(e){ log('regLog','✗ network error','e'); return null; }
+}
+
+function lockReg(on){
+  $('regName').disabled=on; $('regShots').disabled=on;
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.disabled=on);
+  $('regStart').hidden=on; $('regStop').hidden=!on;
+  $('drop').classList.toggle('busy',on);
+  document.querySelectorAll('#regDone button').forEach(b=>b.disabled=on);
+}
+
+async function guidedCapture(){
+  const name=$('regName').value.trim();
+  if(!name){ shake('regName'); return; }
+  if(!ready){ log('regLog','models are still loading, try again in a few seconds','e'); return; }
+  if(!stream){ await startCam(); if(!stream) return; }
+
+  const n=parseInt($('regShots').value)||10;
+  capturing=true; abortCap=false; lockReg(true);
+  $('regDone').innerHTML=''; $('regTitle').textContent=`Registering ${name}`;
+  $('stage').classList.add('guiding','scanning');
+
+  // read-and-get-ready pause: once, before the first angle only
+  showPrompt('Get ready', `${n} angles · follow each instruction · hold still when the count reaches zero`,
+             `${name} · first: ${ANGLES[0].t.toLowerCase()}`,'ready');
+  await countdown(READY_SECONDS);
+
+  for(let i=0;i<n&&!abortCap;i++){
+    const a=ANGLES[i%ANGLES.length];
+    let ok=false;
+    // one retry per angle: a missed detection shouldn't cost that angle
+    for(let attempt=0;attempt<2&&!ok&&!abortCap;attempt++){
+      showPrompt(a.t, attempt?'No face found - hold this pose, face the light':a.h,
+                 `${name} · angle ${i+1} of ${n}`);
+      await countdown(SHOT_SECONDS);
+      if(abortCap) break;
+      flash();
+      const img=frameDataURL();
+      $('pCd').textContent='·';
+      const res=img?await sendEnroll(name,[img]):null;
+      ok=!!(res&&res.added);
+    }
+    setBar('regBar',(i+1)/n);
+  }
+
+  hidePrompt(); capturing=false; lockReg(false);
+  $('stage').classList.remove('guiding');
+  if(!testTimer) $('stage').classList.remove('scanning');
+  finishPerson(name);
+}
+$('regStart').onclick=guidedCapture;
+$('regStop').onclick=()=>{ abortCap=true; };
+$('regName').onkeydown=e=>{ if(e.key==='Enter'&&regMode==='camera') guidedCapture(); };
+
+/* upload: one photo per request so progress is live; same /api/enroll path
+   as a camera shot, so the same MTCNN crop + preprocessing + ArcFace */
+$('drop').onclick=()=>{ if(!$('regName').value.trim()){ shake('regName'); return; } $('file').click(); };
+$('drop').onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('drop').click(); } };
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');handleFiles(e.dataTransfer.files)};
+$('file').onchange=e=>{ const f=[...e.target.files]; e.target.value=''; handleFiles(f); };
+
+function shrink(file,maxW=960){
+  return new Promise(res=>{
+    const fr=new FileReader();
+    fr.onload=()=>{
+      const im=new Image();
+      im.onload=()=>{
+        const s=Math.min(1,maxW/im.width);
+        const c=document.createElement('canvas');
+        c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+        c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+        res(c.toDataURL('image/jpeg',0.9));
+      };
+      im.onerror=()=>res(null);
+      im.src=fr.result;
+    };
+    fr.onerror=()=>res(null);
+    fr.readAsDataURL(file);
+  });
+}
+async function handleFiles(files){
+  const name=$('regName').value.trim();
+  if(!name){ shake('regName'); return; }
+  if(!ready){ log('regLog','models are still loading','e'); return; }
+  const arr=[...files].filter(f=>f.type.startsWith('image/'));
+  if(!arr.length){ log('regLog','✗ no image files in that selection','e'); return; }
+
+  uploading=true; abortCap=false; lockReg(true);
+  $('regDone').innerHTML=''; $('regTitle').textContent=`Registering ${name}`;
+  setBar('upBar',0);
+  let good=0;
+  for(let i=0;i<arr.length&&!abortCap;i++){
+    $('upStatus').textContent=`Cropping faces with MTCNN… ${i+1} of ${arr.length}`;
+    const img=await shrink(arr[i]);
+    if(!img){ log('regLog',`✗ ${arr[i].name}: could not read this image`,'e'); continue; }
+    const res=await sendEnroll(name,[img],arr[i].name);
+    if(res&&res.added) good++;
+    setBar('upBar',(i+1)/arr.length);
+  }
+  $('upStatus').textContent=`${good} of ${arr.length} photo(s) had exactly one usable face.`;
+  uploading=false; lockReg(false);
+  finishPerson(name);
+}
+
+async function finishPerson(name){
+  const j=await sessionInfo();
+  const p=j.people.find(x=>x.id===name);
+  const total=p?p.count:0;
+  const coh=(p&&p.cohesion!=null)?p.cohesion.toFixed(3):'n/a';
+  saveToDevice();
+
+  let html;
+  if(total>=MIN_GOOD){
+    html=`<div class="okbox">${icon('i-check')}<span><b>${esc(name)}</b> registered &mdash; ${total} face images, cohesion ${coh}</span></div>`;
+  } else {
+    html=`<div class="warnbox">${icon('i-alert')}<span>Only <b>${total}</b> usable image(s) for <b>${esc(name)}</b>.
+      At least ${MIN_GOOD} are needed for reliable matching &mdash; check the lighting and keep
+      the whole face in frame.</span></div>`;
+  }
+  html+=dupFor(name).map(dupCard).join('');
+  const more=regMode==='camera'?'Add more angles':'Upload more photos';
+  const good=total>=MIN_GOOD;
+  html+=`<div class="row">
+    ${peopleCount?`<button class="${good?'primary big':'big'}" id="regNext">Next${icon('i-right')}</button>`:''}
+    <button class="${good?'ghost':'primary'}" id="regMore">${icon(regMode==='camera'?'i-camera':'i-upload')}${more} for ${esc(name)}</button>
+    <button class="ghost" id="regNew">${icon('i-user-plus')}Register someone new</button></div>`;
+  $('regDone').innerHTML=html;
+  wireDupButtons($('regDone'));
+  if($('regNext')) $('regNext').onclick=()=>nav(2);
+  $('regMore').onclick=()=>regMode==='camera'?guidedCapture():$('file').click();
+  $('regNew').onclick=()=>newPerson();
+}
+
+/* ================= 2 · anyone else ================= */
+async function enterMore(){ await renderPeople('people2'); renderDupes('dup2'); }
+$('yesBtn').onclick=()=>newPerson();
+$('noBtn').onclick=()=>nav(3);
+
+/* ================= device storage (IndexedDB) =================
+   Per-device, per-browser, no server involved. Stored as JSON rather than
+   pickle: JSON cannot execute code when it is loaded back. */
+const IDB_NAME='faceDemo', IDB_STORE='sessions', IDB_KEY='last';
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open(IDB_NAME,1);
+    r.onupgradeneeded=()=>r.result.createObjectStore(IDB_STORE);
+    r.onsuccess=()=>res(r.result);
+    r.onerror=()=>rej(r.error);
+  });
+}
+async function idbTx(mode,fn){
+  const db=await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction(IDB_STORE,mode);
+    const req=fn(tx.objectStore(IDB_STORE));
+    tx.oncomplete=()=>{ db.close(); res(req?req.result:undefined); };
+    tx.onerror=()=>{ db.close(); rej(tx.error); };
+  });
+}
+const idbGet=k=>idbTx('readonly',s=>s.get(k));
+const idbPut=(k,v)=>idbTx('readwrite',s=>s.put(v,k));
+const idbDel=k=>idbTx('readwrite',s=>s.delete(k));
+
+function rememberOn(){ try{ return localStorage.getItem('faceDemo.remember')!=='0'; }catch(e){ return true; } }
+
+async function saveToDevice(){
+  if(!rememberOn()) return;
+  try{
+    const j=await (await fetch('/api/session/export.json')).json();
+    const ids=Object.keys(j.embeddings||{});
+    if(!ids.length){ await idbDel(IDB_KEY); return; }
+    const rec={saved:new Date().toISOString(),
+               people:ids.map(id=>({id,count:j.embeddings[id].length})),
+               embeddings:j.embeddings,
+               dismissed:j.dismissed||[]};
+    await idbPut(IDB_KEY,rec);
+    $('savedMsg').innerHTML=`<span class="okt">${icon('i-check')}Saved on this device</span> &middot;
+      ${ids.length} people &middot; ${esc(fmtDate(rec.saved))}. Offered again next time you
+      open this page in this browser.`;
+  }catch(e){
+    $('savedMsg').innerHTML=`<span class="bad">Could not save on this device</span>
+      (${esc(e.message||e)}). Use Download .pkl instead.`;
+  }
+}
+$('remember').onchange=async()=>{
+  const on=$('remember').checked;
+  try{ localStorage.setItem('faceDemo.remember',on?'1':'0'); }catch(e){}
+  if(on) saveToDevice();
+  else{
+    try{ await idbDel(IDB_KEY); }catch(e){}
+    $('savedMsg').innerHTML='Not stored on this device. Download the .pkl if you want to keep it.';
+  }
+};
+
+async function importJSON(embeddings,dismissed){
+  const j=await (await fetch('/api/session/import',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({json:embeddings,dismissed:dismissed||[]})})).json();
+  if(j.error){ alert(j.error); return false; }
+  tests=[]; return true;
+}
+function bufToB64(buf){
+  const b=new Uint8Array(buf); let s='';
+  for(let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));
+  return btoa(s);
+}
+$('importBtn').onclick=()=>$('pklFile').click();
+$('pklFile').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value='';
+  if(!f) return;
+  const j=await (await fetch('/api/session/import',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pkl_b64:bufToB64(await f.arrayBuffer())})})).json();
+  if(j.error){ alert(j.error); return; }
+  tests=[]; await sessionInfo(); nav(3);
+};
+
+/* ================= 0 · welcome ================= */
+async function enterWelcome(){
+  let html='';
+  const cur=await sessionInfo().catch(()=>({people:[]}));
+  if(cur.people.length){
+    html+=`<div class="resume">${icon('i-users')}<div class="rb"><b>Continue current session</b>
+      <span class="note">${cur.people.map(p=>esc(p.id)).join(', ')}</span></div>
+      <button class="primary" id="contBtn">Continue${icon('i-right')}</button></div>`;
+  }
+  let saved=null;
+  try{ saved=await idbGet(IDB_KEY); }catch(e){}
+  if(saved&&saved.people&&saved.people.length){
+    html+=`<div class="resume">${icon('i-history')}<div class="rb"><b>Saved on this device</b>
+      <span class="note">${esc(fmtDate(saved.saved))} &middot; ${saved.people.map(p=>esc(p.id)+' ('+p.count+')').join(', ')}</span></div>
+      <button class="primary" id="restoreBtn">Restore</button></div>`;
+  }
+  $('resumeBox').innerHTML=html;
+  if($('contBtn')) $('contBtn').onclick=()=>nav(2);
+  if($('restoreBtn')) $('restoreBtn').onclick=async()=>{
+    if(await importJSON(saved.embeddings,saved.dismissed)){ await sessionInfo(); nav(3); }
+  };
+}
+async function startNew(mode){
+  const cur=await sessionInfo();
+  if(cur.people.length&&!confirm('Start over? The people registered in this session will be cleared '
+     +'(the copy saved on this device is kept until you register someone new).')) return;
+  await fetch('/api/session/reset',{method:'POST'});
+  tests=[]; await sessionInfo(); newPerson(mode);
+}
+$('newCamBtn').onclick=()=>startNew('camera');
+$('newUpBtn').onclick=()=>startNew('upload');
+
+/* ================= 3 · session file ================= */
+async function enterSessionFile(){
+  $('remember').checked=rememberOn();
+  const j=await renderPeople('people3');
+  renderDupes('dup3');
+  const n=j.total_embeddings||0;
+  $('sessKv').innerHTML=[['i-users','people',j.people.length],['i-scan','embeddings',n],
+                         ['i-activity','vector','512-d'],['i-db','size',`${Math.max(1,Math.round(n*2.1))} KB`]]
+    .map(([ic,k,v])=>`<div>${icon(ic)}<b>${v}</b><span>${k}</span></div>`).join('');
+  $('toTest').disabled=!j.people.length;
+  $('dlPkl').hidden=!j.people.length;
+  if(!rememberOn()) $('savedMsg').innerHTML='Not stored on this device. Download the .pkl if you want to keep it.';
+  else if(j.people.length) saveToDevice();
+}
+$('toTest').onclick=()=>nav(4);
+$('addMoreBtn').onclick=()=>newPerson();
+
+/* ================= 4 · live test ================= */
+function fillTruth(){
+  const t=$('truth'), cur=t.value;
+  t.innerHTML='<option value="">(not set &mdash; no scoring)</option>'
+    + sess.people.map(p=>`<option value="${esc(p.id)}">${esc(p.id)}</option>`).join('')
+    + `<option value="${IMPOSTOR}">Someone NOT registered (impostor)</option>`;
+  t.value=[...t.options].some(o=>o.value===cur)?cur:'';
+}
+async function enterLiveTest(){
+  await sessionInfo();
+  fillTruth(); renderDup4();
+  if(!stream) await startCam();
+  syncButtons(); stats();
+}
+$('backRegBtn').onclick=()=>newPerson();
+
+function clearOverlay(){
+  overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height);
+  if(!capturing) $('badge').hidden=true;
+}
+function rrect(c,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+function drawBoxes(faces,frame){
+  const r=video.getBoundingClientRect();
+  overlay.width=r.width; overlay.height=r.height;
+  const c=overlay.getContext('2d');
+  c.clearRect(0,0,r.width,r.height);
+  // the video uses object-fit:cover, so replicate that transform for the boxes
+  const sc=Math.max(r.width/frame.width,r.height/frame.height);
+  const ox=(r.width-frame.width*sc)/2, oy=(r.height-frame.height*sc)/2;
+  const t=parseFloat($('thr').value);
+  faces.forEach(f=>{
+    const [x,y,w,h]=f.box;
+    const X=x*sc+ox, Y=y*sc+oy, W=w*sc, H=h*sc;
+    const pass=f.top&&f.top.score>=t, col=pass?'#34d399':'#f87171';
+    c.lineWidth=1.5; c.strokeStyle=col+'77'; rrect(c,X,Y,W,H,12); c.stroke();
+    const L=Math.max(10,Math.min(W,H)*0.22);          // corner brackets
+    c.lineWidth=3; c.strokeStyle=col; c.lineCap='round'; c.beginPath();
+    c.moveTo(X,Y+L); c.lineTo(X,Y); c.lineTo(X+L,Y);
+    c.moveTo(X+W-L,Y); c.lineTo(X+W,Y); c.lineTo(X+W,Y+L);
+    c.moveTo(X+W,Y+H-L); c.lineTo(X+W,Y+H); c.lineTo(X+W-L,Y+H);
+    c.moveTo(X+L,Y+H); c.lineTo(X,Y+H); c.lineTo(X,Y+H-L); c.stroke();
+    const label=f.top?`${pass?f.top.id:'unknown'} · ${f.top.score.toFixed(3)}`:'no match';
+    c.font='600 13px Inter, system-ui, sans-serif';
+    const tw=c.measureText(label).width+18, ly=Math.max(4,Y-30);
+    c.fillStyle=col; rrect(c,X,ly,tw,23,11.5); c.fill();
+    c.fillStyle=pass?'#052e1c':'#2a0b0b'; c.fillText(label,X+9,ly+16);
+  });
+}
+
+async function runTest(){
+  if(busy) return;
+  const img=frameDataURL(); if(!img) return;
+  busy=true;
+  try{
+    const j=await (await fetch('/api/recognize',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({image:img})})).json();
+    if(j.error){
+      $('verdict').className='verdict';
+      $('verdict').innerHTML=`<span class="vi" aria-hidden="true">${icon('i-alert')}</span>
+        <div><div class="who warnc">${esc(j.error)}</div></div>`;
+      return;
+    }
+    drawBoxes(j.faces,j.frame);
+    $('badge').hidden=false;
+    $('badge').textContent=`${j.faces.length} face(s) · ${j.elapsed_ms} ms`;
+    if(!j.faces.length) return;
+
+    const f=j.faces[0];
+    const tb=$('testThumbs'), im=document.createElement('img');
+    im.src=f.crop; im.alt='Most recent test face crop';
+    tb.prepend(im); while(tb.children.length>12) tb.lastChild.remove();
+
+    tests.push({ranked:f.ranked, truth:$('truth').value||null});
+    render(f);
+  }catch(e){}
+  finally{ busy=false; }
+}
+function startTest(){
+  const gap=(parseFloat($('testGap').value)||2)*1000;
+  setBtn($('testBtn'),'i-stop','Stop live test');
+  $('testBtn').classList.remove('primary'); $('testBtn').classList.add('live');
+  $('stage').classList.add('scanning');
+  runTest(); testTimer=setInterval(runTest,gap);
+}
+function stopTest(){
+  if(testTimer){ clearInterval(testTimer); testTimer=null; }
+  setBtn($('testBtn'),'i-play','Start live test');
+  $('testBtn').classList.add('primary'); $('testBtn').classList.remove('live');
+  if(!capturing) $('stage').classList.remove('scanning');
+}
+$('testBtn').onclick=()=>testTimer?stopTest():startTest();
+$('oneBtn').onclick=runTest;
+
+function render(face){
+  const t=parseFloat($('thr').value);
+  if(face&&face.top){
+    const top=face.top, pass=top.score>=t, who=pass?top.id:null;
+    const v=$('verdict');
+    v.className='verdict '+(pass?'hit':'miss');
+    if(who!==lastWho){ v.classList.remove('pop'); void v.offsetWidth; v.classList.add('pop'); lastWho=who; }
+    const marg=face.margin==null?'&mdash;':face.margin.toFixed(3);
+    v.innerHTML=`<span class="vi" aria-hidden="true">${icon(pass?'i-check':'i-x')}</span>
+      <div><div class="who">${pass?esc(top.id):'Unknown'}</div>
+      <div class="sc">score <b>${top.score.toFixed(4)}</b> &nbsp;&middot;&nbsp; threshold ${t.toFixed(2)}
+      &nbsp;&middot;&nbsp; margin ${marg}</div></div>`;
+    $('bars').innerHTML=face.ranked.map((r,i)=>{
+      const w=Math.max(0,Math.min(1,r.score));
+      const cls='bar'+(i===0?' win':'')+(i===0&&r.score>=t?' pass':'');
+      return `<div class="${cls}"><span class="nm" title="${esc(r.id)}">${esc(r.id)}</span>
+        <span class="tr"><span class="fl" style="transform:scaleX(${w})"></span>
+        <span class="thline" style="left:${t*100}%"></span></span>
+        <span class="vl">${r.score.toFixed(3)}</span></div>`;
+    }).join('');
+  }
+  stats();
+}
+
+function evaluate(t){
+  let hit=0,wrong=0,rej=0,n=0,sSum=0,mSum=0,mN=0;
+  tests.forEach(h=>{
+    if(!h.ranked.length) return;
+    const top=h.ranked[0], pred=top.score>=t?top.id:null;
+    sSum+=top.score;
+    if(h.ranked.length>1){ mSum+=top.score-h.ranked[1].score; mN++; }
+    if(!h.truth) return;
+    n++;
+    if(h.truth===IMPOSTOR){ pred===null?hit++:wrong++; }
+    else if(pred===null) rej++;
+    else if(pred===h.truth) hit++;
+    else wrong++;
+  });
+  return {hit,wrong,rej,n,acc:n?hit/n:null,
+          meanScore:tests.length?sSum/tests.length:null, meanMargin:mN?mSum/mN:null};
+}
+function stats(){
+  const e=evaluate(parseFloat($('thr').value));
+  $('sN').textContent=e.n; $('sHit').textContent=e.hit;
+  $('sWrong').textContent=e.wrong; $('sRej').textContent=e.rej;
+  $('sAcc').textContent=e.acc==null?'–':(e.acc*100).toFixed(0)+'%';
+  $('sAcc').style.color=e.acc==null?'':(e.acc>=0.9?'var(--ok)':e.acc>=0.7?'var(--warn)':'var(--bad)');
+  $('sScore').textContent=e.meanScore==null?'–':e.meanScore.toFixed(3);
+  $('sMargin').textContent=e.meanMargin==null?'–':e.meanMargin.toFixed(3);
+  sweep();
+}
+
+/* accuracy vs threshold, recomputed from stored scores - no model re-run */
+function sweep(){
+  const c=$('sweep'), ctx=c.getContext('2d');
+  const dpr=window.devicePixelRatio||1, W=c.clientWidth||600, H=c.clientHeight||96;
+  c.width=Math.round(W*dpr); c.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const Y=a=>H-8-a*(H-16);
+  ctx.strokeStyle='rgba(255,255,255,.07)'; ctx.lineWidth=1;       // 50% / 100% gridlines
+  [0.5,1].forEach(a=>{ ctx.beginPath(); ctx.moveTo(0,Y(a)); ctx.lineTo(W,Y(a)); ctx.stroke(); });
+  const labelled=tests.filter(h=>h.truth);
+  if(labelled.length<2){
+    $('sweepNote').textContent='Choose who is in front of the camera, then take a few tests — '
+      +'accuracy at every threshold appears here. Include an impostor test to catch false accepts.';
+    return;
+  }
+  const lo=0.20, hi=0.80, pts=[];
+  for(let t=lo;t<=hi+1e-9;t+=0.01) pts.push({t,a:evaluate(t).acc??0});
+  const best=pts.reduce((a,b)=>b.a>a.a?b:a,pts[0]);
+  // longest CONTIGUOUS run at best accuracy - a plain filter would report
+  // two separate peaks as one wide safe band, which is not true
+  let band=[],run=[];
+  pts.forEach(p=>{
+    if(p.a>=best.a-1e-9){ run.push(p); if(run.length>band.length) band=run; }
+    else run=[];
+  });
+  if(!band.length) band=[best];
+  const X=t=>(t-lo)/(hi-lo)*W;
+
+  ctx.fillStyle='rgba(124,58,237,.28)';
+  ctx.fillRect(X(band[0].t),0,Math.max(2,X(band[band.length-1].t)-X(band[0].t)),H);
+  ctx.strokeStyle='#a78bfa'; ctx.lineWidth=2.25; ctx.lineJoin='round'; ctx.beginPath();
+  pts.forEach((p,i)=>{ const x=X(p.t), y=Y(p.a); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+  ctx.stroke();
+  const cur=parseFloat($('thr').value);
+  ctx.strokeStyle='#fbbf24'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(X(cur),0); ctx.lineTo(X(cur),H); ctx.stroke();
+
+  const mid=((band[0].t+band[band.length-1].t)/2).toFixed(2);
+  $('sweepNote').innerHTML=`Best accuracy <b>${(best.a*100).toFixed(0)}%</b> for thresholds
+    <b>${band[0].t.toFixed(2)}&ndash;${band[band.length-1].t.toFixed(2)}</b> (midpoint <b>${mid}</b>)
+    over ${labelled.length} scored test(s).`;
+}
+function syncSlider(){
+  const el=$('thr'), v=parseFloat(el.value);
+  el.style.setProperty('--fill',`${((v-0.2)/0.6)*100}%`);
+  $('thrVal').textContent=v.toFixed(2);
+}
+$('thr').oninput=()=>{
+  syncSlider();
+  const last=tests[tests.length-1];
+  if(last) render({top:last.ranked[0],ranked:last.ranked,
+                   margin:last.ranked.length>1?last.ranked[0].score-last.ranked[1].score:null});
+  else stats();
+};
+$('resetBtn').onclick=()=>{
+  tests=[]; lastWho=null; $('testThumbs').innerHTML=''; $('bars').innerHTML='';
+  $('verdict').className='verdict';
+  $('verdict').innerHTML=`<span class="vi" aria-hidden="true">${icon('i-reset')}</span>
+    <div><div class="who muted">Test session reset</div><div class="sc">Take a new test to start scoring again</div></div>`;
+  stats();
+};
+
+/* ================= boot =================
+   A reload lands back on the step in the URL, as long as it's reachable. */
+(async()=>{
+  poll(); listCams(); syncSlider();
+  try{ await sessionInfo(); }catch(e){}
+  const n=stepFromHash(), target=canGo(n)?n:0;
+  history.replaceState({step:target},'','#'+HASH[target]);
+  goStep(target,{push:false});
+})();
+let rzT;
+window.addEventListener('resize',()=>{
+  clearOverlay(); clearTimeout(rzT);
+  rzT=setTimeout(()=>{ if(step===4) sweep(); },150);
+});
+</script>
+</body>
+</html>
